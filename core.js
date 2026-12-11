@@ -6,7 +6,7 @@
 
   const HOJAS = ['01_GEIH_CUOC4D', '02_GEIH_OTyE', '03_GEIH_CUOC_Macrosector', '04_CEyT_Denominacion',
     '05_CEyT_Vacantes', '06_CEyT_OTyE', '07_CEyT_Ocupacion_Total'];
-  const HOJAS_OPC = ['08_Top10_GEIH', '09_Top10_CEyT'];
+  const HOJAS_OPC = ['08_Top10_GEIH', '09_Top10_CEyT', '10_GEIH_Top_Filtrable'];
 
   // Totales de referencia de la versión depurada (dic. 2026); el QA ya no compara contra ellos, valida consistencia interna
   const ESPERADO = { h01: 413, h03: 777, h04: 7405, h05: 45508, h07: 4141, v2025: 26976, v2026: 18532,
@@ -180,7 +180,7 @@
     const faltan = HOJAS.filter(h => !nombres.includes(h));
     const extra = nombres.filter(h => !HOJAS.includes(h) && !HOJAS_OPC.includes(h));
     const faltanOpc = HOJAS_OPC.filter(h => !nombres.includes(h));
-    add(faltan.length ? 'error' : (extra.length || faltanOpc.length ? 'aviso' : 'ok'), 'Hojas del libro', '9 hojas (7 de resultados + 2 de Top 10)',
+    add(faltan.length ? 'error' : (extra.length || faltanOpc.length ? 'aviso' : 'ok'), 'Hojas del libro', '7 hojas de resultados + hojas de Top 10',
       nombres.length + ' hojas', (faltanOpc.length ? 'Sin hojas de Top 10: ' + faltanOpc.join(', ') + '. ' : '') + (faltan.length ? 'Faltan: ' + faltan.join(', ') + '. ' : '') + (extra.length ? 'Hojas adicionales: ' + extra.join(', ') : ''));
     if (faltan.length) return { error: 'El archivo no tiene las hojas esperadas del benchmark: faltan ' + faltan.join(', ') + '.', qa };
 
@@ -339,6 +339,18 @@
       if (!libro[h]) { top[k] = null; continue; }
       const t = tabla(libro[h]); top[k] = t.rows.filter(r => num(r['Posicion']) !== null);
       add(top[k].length ? 'ok' : 'aviso', 'Hoja ' + h.slice(0, 2) + ': Top 10', 'con registros', fmtN(top[k].length));
+    }
+    // hoja 10: registros GEIH con los 10 mayores salarios de cada celda CUOC × macrosector × año × mes × educación,
+    // por eso el top 10 de cualquier combinación de CUOC, macrosector y OTyE es exacto
+    top.geihF = null;
+    if (libro['10_GEIH_Top_Filtrable']) {
+      top.geihF = tabla(libro['10_GEIH_Top_Filtrable']).rows.map(r => ({
+        cuoc: cuoc(r['CUOC 4D']), grupo: r['Grupo ocupacional'], otye: r['OTyE correlativa'], macro: r['Macrosector GEIH real'],
+        edu: r['Nivel educativo GEIH'], sal: num(r['Salario observado COP jun2026']), orden: num(r['Orden anonimo tecnico (NO ID persona)']), anio: num(r['Año']), mes: num(r['Mes'])
+      })).filter(r => r.sal !== null);
+      const g8 = (top.geih || []).map(r => num(r['Salario observado COP jun2026'])).join('|');
+      const g10 = top.geihF.map(r => r.sal).sort((a, b) => b - a).slice(0, (top.geih || []).length).join('|');
+      add(!top.geih || g8 === g10 ? 'ok' : 'aviso', 'Hoja 10: su top general coincide con la hoja 08', 'coincide', !top.geih ? 'sin hoja 08' : (g8 === g10 ? 'coincide' : 'no coincide'), fmtN(top.geihF.length) + ' registros GEIH para filtrar.');
     }
 
     // ---------- índice de búsqueda ----------

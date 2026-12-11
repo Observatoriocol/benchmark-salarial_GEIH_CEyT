@@ -23,7 +23,7 @@
       sirve: 'Apoyar conversaciones con empresas, verificar si una oferta salarial se encuentra dentro del rango de referencia e identificar el nivel educativo requerido.',
       comp: ['<b>Buscador:</b> permite localizar un grupo CUOC, una denominación o el título de una vacante.', '<b>Filtros:</b> tipo de cargo (OTyE), macrosector, fuente y calidad.',
         '<b>Panel GEIH (izquierda):</b> P25, mediana, P75 y promedio en pesos, educación, N, FEX y alertas.', '<b>Panel CEyT (derecha):</b> bandas salariales en SMMLV, vacantes, puestos, educación requerida, tipo de cargo y alerta de pocos puestos.',
-        '<b>Top 10 salarial:</b> las 10 vacantes CEyT con mayor banda ofertada y los 10 registros GEIH con mayor ingreso; se ajusta a la búsqueda y a los filtros.', '<b>Detalle de la consulta:</b> vacantes, combinaciones por sector y GEIH por macrosector, con exportación a CSV.'] },
+        '<b>Top 10 salarial:</b> las vacantes CEyT con mayor salario ofertado y las personas GEIH con mayores ingresos, una al lado de la otra; incluye empates y se ajusta a la búsqueda y a los filtros.', '<b>Detalle de la consulta:</b> vacantes, combinaciones por sector y GEIH por macrosector, con exportación a CSV.'] },
     geih: { t: 'Explorar GEIH', hojas: 'Hojas 01, 02 y 03',
       obj: 'Consultar los ingresos reales de los ocupados formales de Bogotá por grupo ocupacional.',
       sirve: 'Identificar los grupos con información suficiente, comparar un grupo entre sectores y revisar los grupos con clasificación mixta.',
@@ -846,55 +846,52 @@
   }
 
   // ---------- Top 10 salarial (comparador) ----------
-  const EDU_BAJA = /^(Hasta básica|Media|Básica|Ninguno|Preescolar)/i;
-  const obsTop = (otye, edu, que) => { const m = []; if (otye === 'Operativo') m.push('cargo operativo'); if (EDU_BAJA.test(edu || '')) m.push('educación ' + edu.toLowerCase()); return m.length ? 'Revisar: ' + que + ' con ' + m.join(' y ') : 'Sin observaciones'; };
-  // mismo orden que la hoja 09: banda descendente, año descendente, ID ascendente
-  function topCEyT(vs) {
-    return vs.filter(x => SAL.includes(x.sal)).sort((a, b) => SAL.indexOf(b.sal) - SAL.indexOf(a.sal) || (b.anio || 0) - (a.anio || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, 10)
-      .map((x, i) => Object.assign({}, x, { pos: i + 1, ocup: x.titulo, _obs: obsTop(x.otyeF, x.edu, 'banda alta') }));
+  // top 10 incluyendo todos los empates con el décimo valor; posición tipo competencia (empates comparten posición)
+  function topConEmpates(rows, val, desempate) {
+    const o = rows.slice().sort((a, b) => val(b) - val(a) || desempate(a, b));
+    if (o.length <= 10) return o.map((x, i, arr) => Object.assign({}, x, { pos: arr.findIndex(y => val(y) === val(x)) + 1 }));
+    const corte = val(o[9]); const res = o.filter(x => val(x) >= corte);
+    return res.map(x => Object.assign({}, x, { pos: res.findIndex(y => val(y) === val(x)) + 1 }));
   }
   function renderTop10(ctx) {
     const el = $('#top10'); if (!el) return;
-    const m = S.m, f = S.f, sel = S.sel;
+    const m = S.m, f = S.f, sel = S.sel, fu = f.fuente;
     const filtrado = !!(sel || f.otye || f.macro);
     const ambito = [sel ? '«' + sel.label + '»' : null, f.otye || null, f.macro ? (f.macro === 'Total' ? 'macrosector «Total»' : f.macro) : null].filter(Boolean).join(' · ');
-    let h = `<h2 style="margin-bottom:4px">Top 10 salarial</h2><p class="muted" style="margin-top:0">${filtrado ? 'Ajustado a: <b>' + esc(ambito) + '</b>.' : 'Todas las vacantes y todos los registros, sin filtros. Al buscar un perfil o aplicar filtros, el ranking se ajusta.'}</p>`;
-    h += `<div class="top-g">`;
-    if (S.f.fuente !== 'geih') {
-      const vs = filtrarCE(ctx.base); const top = topCEyT(vs);
-      const banda = top[0] && top[0].sal, nB = banda ? vs.filter(x => x.sal === banda).length : 0;
-      h += `<div class="bloque"><h4>CEyT · vacantes con mayor salario ofertado <span>${fmtN(vs.length)} vacantes en el ámbito</span></h4>`;
-      if (top.length && nB > 10 && top.every(x => x.sal === banda)) h += `<div class="aviso nd"><span class="ic">i</span><div>Las 10 vacantes están empatadas en la banda «${esc(banda)}» (${fmtN(nB)} vacantes en esa banda). CEyT no registra el salario exacto, así que el orden dentro de la banda no indica una diferencia salarial.</div></div>`;
-      h += `<div id="topC"></div></div>`;
+    let h = `<h2 style="margin-bottom:4px">Top 10 salarial</h2><p class="muted" style="margin-top:0">${filtrado ? 'Ajustado a: <b>' + esc(ambito) + '</b>.' : 'Todas las vacantes y todos los registros, sin filtros. Al buscar un perfil o aplicar filtros, el ranking se ajusta.'} Si hay empates en el décimo lugar, se muestran todos los registros empatados.</p>`;
+    h += `<div class="top-g ${fu === 'ambas' ? 'dos' : ''}">`;
+    let topC = null, topG = null;
+    if (fu !== 'geih') {
+      const vs = filtrarCE(ctx.base).filter(x => SAL.includes(x.sal));
+      topC = topConEmpates(vs, x => SAL.indexOf(x.sal), (a, b) => (b.anio || 0) - (a.anio || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(x => Object.assign(x, { ocup: x.den && x.den !== 'Sin denominacion CUOC' ? x.den : x.titulo }));
+      h += `<div class="bloque top-c"><h4>CEyT · vacantes con mayor salario ofertado <span>${fmtN(topC.length)} vacantes</span></h4>`;
+      if (topC.length > 10) h += `<p class="small muted">Se muestran ${fmtN(topC.length)} vacantes porque varias comparten la banda del décimo lugar («${esc(topC[topC.length - 1].sal)}»). CEyT registra bandas, no salarios exactos, así que el orden dentro de una misma banda no indica diferencia salarial.</p>`;
+      h += topC.length ? `<div id="topC"></div>` : `<p class="muted">No hay vacantes con salario para esta selección.</p>`;
+      h += `</div>`;
     }
-    if (S.f.fuente !== 'ceyt') {
-      const g = (m.top && m.top.geih) || null;
-      h += `<div class="bloque"><h4>GEIH · registros con mayores ingresos <span>registros anónimos persona-mes</span></h4>`;
-      if (!g) h += `<p class="muted">El archivo cargado no incluye la hoja 08_Top10_GEIH.</p>`;
+    if (fu !== 'ceyt') {
+      h += `<div class="bloque top-gh"><h4>GEIH · personas con mayores ingresos <span>registros anónimos de la encuesta</span></h4>`;
+      const base = m.top && m.top.geihF;
+      if (!base) h += `<p class="muted">El archivo cargado no incluye la hoja 10_GEIH_Top_Filtrable.</p>`;
+      else if (sel && !ctx.cuoc) h += `<p class="muted">Esta selección no tiene un grupo CUOC 4D seguro, por lo que no se puede ubicar en la GEIH.</p>`;
       else {
-        let rows = g, nota;
-        if (filtrado) {
-          rows = (sel && !ctx.cuoc) ? [] : g.filter(r => (!ctx.cuoc || BM.cuoc(r['CUOC 4D']) === ctx.cuoc) && (!f.otye || r['OTyE correlativa'] === f.otye) && (!f.macro || r['Macrosector GEIH real'] === f.macro));
-          nota = `El Excel solo incluye los 10 mayores registros del total de la GEIH (hoja 08); no trae registros individuales para recalcular el ranking por filtro. Se muestran los de ese top que cumplen la selección (${fmtN(rows.length)} de 10).`;
-        }
-        if (nota) h += `<div class="aviso nd"><span class="ic">i</span><div>${esc(nota)}</div></div>`;
-        h += rows.length ? `<div id="topG"></div>` : `<p class="muted">${sel && !ctx.cuoc ? 'Esta selección no tiene un grupo CUOC 4D seguro, por lo que no se puede ubicar en la GEIH.' : 'Ninguno de los 10 mayores registros de la GEIH corresponde a esta selección.'}</p>`;
-        S._topG = rows;
+        const rs = base.filter(r => (!ctx.cuoc || r.cuoc === ctx.cuoc) && (!f.otye || r.otye === f.otye) && (!f.macro || r.macro === f.macro));
+        topG = topConEmpates(rs, x => x.sal, (a, b) => (a.orden || 0) - (b.orden || 0));
+        if (topG.length > 10) h += `<p class="small muted">Se muestran ${fmtN(topG.length)} registros porque varios comparten el salario del décimo lugar.</p>`;
+        h += topG.length ? `<div id="topG"></div>` : `<p class="muted">La GEIH no tiene registros con salario para esta selección.</p>`;
       }
       h += `</div>`;
     }
-    h += `</div>`;
-    el.innerHTML = h;
-    if ($('#topC')) new Tabla($('#topC'), { csv: 'top10_ceyt', ps: 10, rows: topCEyT(filtrarCE(ctx.base)), buscar: ['id', 'ocup', 'den', 'empresa'], cols: [
-      { k: 'pos', l: 'Pos.', n: true }, { k: 'id', l: 'ID vacante' }, { k: 'ocup', l: 'Ocupación (título publicado)', w: true }, { k: 'den', l: 'Denominación CUOC', w: true },
-      { k: 'sal', l: 'Salario (banda)', sortKey: r => SAL.indexOf(r.sal) }, { k: 'limInf', l: 'Límite inferior ref.', m: true, f: x => fCOP(x) }, { k: 'edu', l: 'Educación', f: x => x || 'Sin dato' },
-      { k: 'macro', l: 'Sector' }, { k: 'empresa', l: 'Empresa', w: true }, { k: 'otyeF', l: 'OTyE modelo multivariado' }, { k: 'anio', l: 'Año', f: x => v(x) },
-      { k: '_obs', l: 'Observación de calidad', alerta: true, alertaFn: x => /^Revisar/.test(x) }] });
-    if ($('#topG')) new Tabla($('#topG'), { csv: 'top10_geih', ps: 10, rows: S._topG.map(r => Object.assign({}, r, { _fex: num(r['Factor expansion registro']) === null ? null : Math.round(num(r['Factor expansion registro'])), _obs: obsTop(r['OTyE correlativa'], r['Nivel educativo GEIH (P3042)'], 'ingreso alto') })), cols: [
-      { k: 'Posicion', l: 'Pos.', n: true }, { k: 'CUOC 4D', l: 'CUOC 4D' }, { k: 'Grupo ocupacional', l: 'Ocupación (grupo CUOC)', w: true },
-      { k: 'Salario observado COP jun2026', l: 'Salario COP jun. 2026', m: true, f: x => fCOP(num(x)) }, { k: 'Nivel educativo GEIH (P3042)', l: 'Educación' },
-      { k: 'Macrosector GEIH real', l: 'Sector' }, { k: 'OTyE correlativa', l: 'OTyE correlativa' }, { k: 'Año', l: 'Año', f: x => v(x) }, { k: 'Mes', l: 'Mes', n: true },
-      { k: '_fex', l: 'Factor de expansión', n: true }, { k: '_obs', l: 'Observación de calidad', alerta: true, alertaFn: x => /^Revisar/.test(x) }] });
+    el.innerHTML = h + `</div>`;
+    const ps = 50;
+    if (topC && topC.length) new Tabla($('#topC'), { csv: 'top10_ceyt', ps, rows: topC, buscar: ['id', 'ocup', 'empresa'], cols: [
+      { k: 'pos', l: 'Pos.', n: true }, { k: 'id', l: 'ID vacante' }, { k: 'ocup', l: 'Ocupación', w: true },
+      { k: 'sal', l: 'Salario', sortKey: r => SAL.indexOf(r.sal) }, { k: 'edu', l: 'Educación', f: x => x || 'Sin dato', sortKey: r => EDU.indexOf(r.edu) },
+      { k: 'macro', l: 'Sector' }, { k: 'empresa', l: 'Empresa', w: true }] });
+    if (topG && topG.length) new Tabla($('#topG'), { csv: 'top10_geih', ps, rows: topG, buscar: ['grupo', 'cuoc'], cols: [
+      { k: 'pos', l: 'Pos.', n: true }, { k: 'grupo', l: 'Ocupación (grupo CUOC)', w: true, f: (x, r) => r.cuoc + ' · ' + x },
+      { k: 'sal', l: 'Salario COP jun. 2026', m: true, f: x => fCOP(x), sortKey: r => r.sal }, { k: 'edu', l: 'Educación' }, { k: 'macro', l: 'Sector' }] });
   }
 
   // ---------- Calidad y metodología ----------
