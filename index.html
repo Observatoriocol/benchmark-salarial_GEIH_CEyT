@@ -140,7 +140,7 @@ section.vista[hidden] { display: none; }
 .ej { border: 1px dashed var(--linea); background: none; border-radius: 99px; padding: 2px 10px; cursor: pointer; font-size: .82rem; }
 .ej:hover { border-color: var(--oro); }
 
-.filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px; margin-top: 14px; align-items: end; }
+.filtros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: 10px; margin-top: 14px; align-items: end; }
 .fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .fld label { font-size: .74rem; font-weight: 600; color: var(--tinta-2); }
 .fld select, .fld input { border: 1px solid var(--linea); background: var(--superficie-2); border-radius: var(--r-s); padding: 7px 9px; min-width: 0; width: 100%; }
@@ -314,7 +314,7 @@ dialog h2 { margin-bottom: 10px; }
   .fuentes2 { grid-template-columns: minmax(0, 1fr); }
 }
 .top-g { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; } .top10 { min-width: 0; } .top10 .tbl-scroll { max-height: 560px; } .top10 table.dt { font-size: .78rem; } .top10 table.dt td, .top10 table.dt th { padding: 6px 7px; white-space: nowrap; } .top10 table.dt td.w { white-space: normal; min-width: 150px; }
-@media (min-width: 1000px) { .top-g.dos { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } } .top10 .bloque h4 { margin-top: 0; }
+@media (min-width: 1000px) { .top-g.dos { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } } .top10 .bloque h4 { margin-top: 0; }
 </style>
 
 <div class="franja"><div class="wrap"><span><b>Colsubsidio</b> | Observatorio de Productividad</span><span>Uso interno</span></div></div>
@@ -442,6 +442,8 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
         <div class="fld"><label for="fMacro">Macrosector</label><select id="fMacro"></select></div>
         <div class="fld"><label for="fFuente">Fuente</label>
           <select id="fFuente"><option value="ambas">Comparar ambas</option><option value="geih">Solo GEIH</option><option value="ceyt">Solo CEyT</option></select></div>
+        <div class="fld"><label for="fEmp">Empresa (solo CEyT)</label>
+          <input id="fEmp" type="text" list="lEmp" autocomplete="off" placeholder="Todas las empresas"><datalist id="lEmp"></datalist></div>
         <div class="fld"><label for="fCal">Calidad (tablas de detalle)</label>
           <select id="fCal"><option value="todas">Todas</option><option value="sin">Sin alertas</option><option value="con">Con alertas</option><option value="sinhom">Sin homologación CUOC</option></select></div>
         <button class="btn" id="btnReset" type="button">Restablecer</button>
@@ -480,7 +482,7 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
 
 <script>(function () {
   document.body.classList.add('bloqueado');
-  var archivo = fetch('benchmark.enc?v=mxj5a1cl', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+  var archivo = fetch('benchmark.enc?v=mxj5mf8q', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
   var abrir;
   window.BM_PUERTA = new Promise(function (res) { abrir = res; });
   async function descifrar(clave) {
@@ -514,8 +516,8 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
   if (g) intentar(g, true);
 })();
 </script>
-<script src="core.js?v=mxj5a1cl"></script>
-<script src="app.js?v=mxj5a1cl"></script>
+<script src="core.js?v=mxj5mf8q"></script>
+<script src="app.js?v=mxj5mf8q"></script>
 
 </body>
 </html>
