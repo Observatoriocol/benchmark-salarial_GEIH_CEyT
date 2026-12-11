@@ -6,9 +6,11 @@
 
   const HOJAS = ['01_GEIH_CUOC4D', '02_GEIH_OTyE', '03_GEIH_CUOC_Macrosector', '04_CEyT_Denominacion',
     '05_CEyT_Vacantes', '06_CEyT_OTyE', '07_CEyT_Ocupacion_Total'];
+  const HOJAS_OPC = ['08_Top10_GEIH', '09_Top10_CEyT'];
 
-  const ESPERADO = { h01: 413, h03: 777, h04: 7407, h05: 45508, h07: 4143, v2025: 26976, v2026: 18532,
-    puestos: 539979, alerta07: 2565, sinCuoc: 3454 };
+  // Totales de la versión con denominaciones normalizadas y variables depuradas (diciembre 2026)
+  const ESPERADO = { h01: 413, h03: 777, h04: 7405, h05: 45508, h07: 4141, v2025: 26976, v2026: 18532,
+    puestos: 539979, alerta07: 2563, sinCuoc: 3451 };
 
   const SAL = ['Menos de 1 SMMLV', '1 SMMLV', '1 a 2 SMMLV', '2 a 4 SMMLV', '4 a 6 SMMLV', '6 a 9 SMMLV',
     '9 a 12 SMMLV', '12 a 15 SMMLV', '15 a 19 SMMLV', '20 SMMLV en adelante'];
@@ -176,9 +178,10 @@
     const add = (estado, prueba, esperado, obtenido, detalle) => qa.push({ estado, prueba, esperado, obtenido, detalle: detalle || '' });
     const nombres = Object.keys(libro);
     const faltan = HOJAS.filter(h => !nombres.includes(h));
-    const extra = nombres.filter(h => !HOJAS.includes(h));
-    add(faltan.length ? 'error' : (extra.length ? 'aviso' : 'ok'), 'Hojas del libro', '7 hojas con nombres esperados',
-      nombres.length + ' hojas', (faltan.length ? 'Faltan: ' + faltan.join(', ') + '. ' : '') + (extra.length ? 'Hojas adicionales: ' + extra.join(', ') : ''));
+    const extra = nombres.filter(h => !HOJAS.includes(h) && !HOJAS_OPC.includes(h));
+    const faltanOpc = HOJAS_OPC.filter(h => !nombres.includes(h));
+    add(faltan.length ? 'error' : (extra.length || faltanOpc.length ? 'aviso' : 'ok'), 'Hojas del libro', '9 hojas (7 de resultados + 2 de Top 10)',
+      nombres.length + ' hojas', (faltanOpc.length ? 'Sin hojas de Top 10: ' + faltanOpc.join(', ') + '. ' : '') + (faltan.length ? 'Faltan: ' + faltan.join(', ') + '. ' : '') + (extra.length ? 'Hojas adicionales: ' + extra.join(', ') : ''));
     if (faltan.length) return { error: 'El archivo no tiene las hojas esperadas del benchmark: faltan ' + faltan.join(', ') + '.', qa };
 
     const T = {};
@@ -207,22 +210,29 @@
       const den = r['Denominacion CUOC registrada'];
       const sinDen = !den || den === 'Sin denominacion CUOC';
       const nt = norm(r['Nombre de la vacante']);
+      // llaves normalizadas del Excel (singular/plural unificados); si no existen, se normaliza aquí
+      const denLlave = txt(r['Denominacion normalizada']) || norm(den);
+      const titLlave = txt(r['Nombre publicado normalizado']) || nt;
+      // variables depuradas de CEyT: solo se aceptan bandas y niveles válidos («A convenir», «Vacías» = sin dato)
+      const salDep = r['Salario depurado fuente (texto original)'], eduDep = r['Educacion depurada fuente (texto original)'];
+      const sal = salDep !== undefined ? (SAL.includes(salDep) ? salDep : null) : r['Salario Proxy final (banda SMMLV)'];
+      const edu = eduDep !== undefined ? (EDU.includes(eduDep) ? eduDep : null) : r['Educacion Proxy final'];
       return {
         id: r['ID vacante'], titulo: r['Nombre de la vacante'], tituloN: nt, anio: num(r['Año']), mes: num(r['Mes']),
-        den: den, denN: sinDen ? null : norm(den), cuoc: cuoc(r['CUOC 4D DANE seguro']),
+        den: den, denN: sinDen ? null : denLlave, empresa: txt(r['Empresa']), cuoc: cuoc(r['CUOC 4D DANE seguro']),
         otyeC: r['OTyE correlativa (Categoria 2)'] || 'Sin dato', otyeF: r['OTyE final algoritmo'] || 'Sin dato',
-        macro: r['Macrosector'] || 'Sin dato', sal: r['Salario Proxy final (banda SMMLV)'], edu: r['Educacion Proxy final'],
+        macro: r['Macrosector'] || 'Sin dato', sal, edu, salFuente: salDep, eduFuente: eduDep,
         eq: num(r['Equivalencia 1 SMMLV COP jun2026']), limInf: num(r['Limite inferior banda COP jun2026']),
         limSup: num(r['Limite superior banda COP jun2026']), homol: r['Estado homologacion CUOC'],
         puestos: num(r['Puestos de trabajo (vacante)']), fuenteP: r['Fuente puestos de trabajo'],
         alerta: r['Alerta <10 puestos ocupacion'], puestosOcup: num(r['N puestos misma ocupacion (todos sectores/cargos)']),
-        key07: sinDen ? (nt ? 'TIT:' + nt : 'ID:' + r['ID vacante']) : 'DEN:' + norm(den)
+        key07: sinDen ? (titLlave ? 'TIT:' + titLlave : 'ID:' + r['ID vacante']) : 'DEN:' + denLlave
       };
     });
     // CEyT 04 y 07
     const c04 = T['04_CEyT_Denominacion'].rows.map(r => {
       const d = r['Denominacion CUOC']; const sin = !d || d === '(Sin denominacion CUOC)';
-      return Object.assign(r, { _key: sin ? 'SINDEN' : 'DEN:' + norm(d), _cuoc: cuoc(r['CUOC 4D DANE seguro']) });
+      return Object.assign(r, { _key: sin ? 'SINDEN' : 'DEN:' + (txt(r['Llave denominacion normalizada']) || norm(d)), _cuoc: cuoc(r['CUOC 4D DANE seguro']) });
     });
     const c07 = T['07_CEyT_Ocupacion_Total'].rows.map(r => Object.assign(r, { _key: r['Llave normalizada de ocupacion'], _cuoc: cuoc(r['CUOC 4D DANE seguro']) }));
 
@@ -314,6 +324,21 @@
     }
     add(rep06 === b06.resumen.length ? 'ok' : 'aviso', 'Recálculo desde 05 reproduce resumen por cargo de la hoja 06', fmtN(b06.resumen.length), fmtN(rep06));
 
+    // variables depuradas
+    if (v05.length && v05[0].salFuente !== undefined) {
+      const dif = v05.filter(v => (v.sal || null) !== (SAL.includes(v.salFuente) ? v.salFuente : null)).length;
+      add('ok', 'CEyT: salario y educación desde variables depuradas', 'columnas «depurada fuente»', 'en uso',
+        fmtN(v05.filter(v => !v.sal).length) + ' vacantes sin banda válida («A convenir» o vacías) y ' + fmtN(v05.filter(v => !v.edu).length) + ' sin nivel educativo válido.');
+    } else add('aviso', 'CEyT: salario y educación desde variables depuradas', 'columnas «depurada fuente»', 'no encontradas', 'Se usan las columnas «Proxy final».');
+
+    // Top 10 (hojas 08 y 09, opcionales)
+    const top = {};
+    for (const [k, h] of [['geih', '08_Top10_GEIH'], ['ceyt', '09_Top10_CEyT']]) {
+      if (!libro[h]) { top[k] = null; continue; }
+      const t = tabla(libro[h]); top[k] = t.rows.filter(r => num(r['Posicion']) !== null);
+      add(top[k].length === 10 ? 'ok' : 'aviso', 'Hoja ' + h.slice(0, 2) + ': Top 10', '10 registros', fmtN(top[k].length));
+    }
+
     // ---------- índice de búsqueda ----------
     const busc = [];
     g01.forEach(r => busc.push({ t: 'cuoc', label: r['Grupo ocupacional'], code: r._cuoc, n: norm(r._cuoc + ' ' + r['Grupo ocupacional']), ref: r._cuoc }));
@@ -345,7 +370,7 @@
       macros05: [...new Set(v05.map(v => v.macro))]
     };
 
-    return { meta, qa, g01, g03, g01By, g03By, b02, b06, c04, c04ByKey, c07, c07ByKey, c07ByCuoc, v05, v05ByKey, v05ByCuoc, v05ByTit, busc, cov };
+    return { meta, qa, top, g01, g03, g01By, g03By, b02, b06, c04, c04ByKey, c07, c07ByKey, c07ByCuoc, v05, v05ByKey, v05ByCuoc, v05ByTit, busc, cov };
   }
 
   function fmtN(n) { return (n === null || n === undefined || !Number.isFinite(n)) ? '—' : n.toLocaleString('es-CO'); }
@@ -362,5 +387,5 @@
     return libro;
   }
 
-  root.BM = { HOJAS, ESPERADO, SAL, EDU, SAL5, TIPOS, txt, num, cuoc, norm, isAlerta, aggCE, filaCE, construir, decodificar, fmtN };
+  root.BM = { HOJAS, HOJAS_OPC, ESPERADO, SAL, EDU, SAL5, TIPOS, txt, num, cuoc, norm, isAlerta, aggCE, filaCE, construir, decodificar, fmtN };
 })(typeof window !== 'undefined' ? window : globalThis);
