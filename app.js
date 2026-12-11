@@ -23,7 +23,7 @@
       sirve: 'Apoyar conversaciones con empresas, verificar si una oferta salarial se encuentra dentro del rango de referencia e identificar el nivel educativo requerido.',
       comp: ['<b>Buscador:</b> permite localizar un grupo CUOC, una denominación o el título de una vacante.', '<b>Filtros:</b> tipo de cargo (OTyE), macrosector, fuente y calidad.',
         '<b>Panel GEIH (izquierda):</b> P25, mediana, P75 y promedio en pesos, educación, N, FEX y alertas.', '<b>Panel CEyT (derecha):</b> bandas salariales en SMMLV, vacantes, puestos, educación requerida, tipo de cargo y alerta de pocos puestos.',
-        '<b>Detalle de la consulta:</b> vacantes, combinaciones por sector y GEIH por macrosector, con exportación a CSV.'] },
+        '<b>Top 10 salarial:</b> las 10 vacantes CEyT con mayor banda ofertada y los 10 registros GEIH con mayor ingreso; se ajusta a la búsqueda y a los filtros.', '<b>Detalle de la consulta:</b> vacantes, combinaciones por sector y GEIH por macrosector, con exportación a CSV.'] },
     geih: { t: 'Explorar GEIH', hojas: 'Hojas 01, 02 y 03',
       obj: 'Consultar los ingresos reales de los ocupados formales de Bogotá por grupo ocupacional.',
       sirve: 'Identificar los grupos con información suficiente, comparar un grupo entre sectores y revisar los grupos con clasificación mixta.',
@@ -39,12 +39,7 @@
       obj: 'Conocer el grado de confiabilidad de cada cifra y la forma en que se construyó.',
       sirve: 'Explicar un ND o una alerta, verificar los totales del Excel cargado y actualizar el archivo.',
       comp: ['<b>Reglas de calidad:</b> ND en GEIH, alerta de muestra pequeña y alerta de menos de 10 puestos en CEyT.', '<b>Revisión de alertas:</b> hallazgos sobre cómo se aplican las reglas en el Excel y el código R.',
-        '<b>Panel QA:</b> totales esperados contra los obtenidos.', '<b>Cobertura, fuentes y actualización:</b> conteos por fuente, cómo se unen y cómo cargar un Excel nuevo.'] },
-    top: { t: 'Top 10 salarial', hojas: 'Hojas 08 y 09',
-      obj: 'Identificar los registros con los niveles salariales más altos de cada fuente: las 10 vacantes CEyT con mayor banda ofertada y los 10 registros GEIH con mayor ingreso observado.',
-      sirve: 'Conocer qué ocupaciones, empresas y sectores concentran las ofertas y los ingresos más altos, y detectar valores atípicos que requieran revisión.',
-      comp: ['<b>Top 10 CEyT (hoja 09):</b> ID de la vacante, ocupación, banda salarial, educación requerida, macrosector y empresa.', '<b>Top 10 GEIH (hoja 08):</b> grupo ocupacional, ingreso observado y nominal, nivel educativo, macrosector y período. Son registros anónimos persona-mes.',
-        '<b>Observaciones de calidad:</b> combinaciones atípicas (por ejemplo, banda muy alta con cargo operativo o educación media) señaladas para revisión.'] }
+        '<b>Panel QA:</b> controles de consistencia entre las hojas del libro (por ejemplo, que los puestos de las hojas 04, 05 y 07 sumen lo mismo).', '<b>Cobertura, fuentes y actualización:</b> conteos por fuente, cómo se unen y cómo cargar un Excel nuevo.'] }
   };
   function introTab(k) {
     const i = TAB_INFO[k];
@@ -125,12 +120,12 @@
       (c.macros05.includes('Total') ? `<option value="Total">Total (etiqueta de origen CEyT)</option>` : '');
     S.f = { otye: '', macro: '', fuente: 'ambas', cal: 'todas' }; syncFiltros();
     GEIHX.reset(); CEYTX.reset();
-    renderComparador(); renderGEIHX(); renderCEYTX(); renderCalidad(m.qa); renderTop();
+    renderComparador(); renderGEIHX(); renderCEYTX(); renderCalidad(m.qa);
     irTab((location.hash || '#comparador').slice(1), null, true);
   }
 
   // ---------- pestañas ----------
-  const TABS = ['comparador', 'geih', 'ceyt', 'calidad', 'top'];
+  const TABS = ['comparador', 'geih', 'ceyt', 'calidad'];
   function irTab(t, ancla, sinHash) {
     if (!TABS.includes(t)) t = 'comparador';
     document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
@@ -387,9 +382,9 @@
       const p = num(ctx.fila07['N puestos de trabajo total']);
       alerta = { activa: isAlerta(ctx.fila07['Alerta <10 puestos ocupacion']), puestos: p, nombre: ctx.fila07['Ocupacion / nombre publicado'] };
     } else if (sel) {
-      const keys = [...new Set(vs.map(x => x.key07))];
-      const conA = keys.filter(k => isAlerta((m.c07ByKey.get(k) || {})['Alerta <10 puestos ocupacion']));
-      alerta = { multi: true, total: keys.length, conA: conA.length };
+      // grupo CUOC o título con varias ocupaciones: se evalúa el conjunto completo (todos los sectores y categorías)
+      const p = ctx.base.reduce((s, x) => s + (x.puestos || 0), 0);
+      alerta = { activa: p < 10, puestos: p, nombre: sel.label, grupo: sel.kind === 'cuoc' ? 'El grupo CUOC ' + sel.ref : 'El conjunto de vacantes' };
     }
     return { estado: 'ok', a, comp, vs, nivelTxt, titulo, alerta, subN: (f.otye || f.macro) ? comp : null };
   }
@@ -504,14 +499,12 @@
       tags += cu.length === 1 ? `<span class="tag">CUOC seguro ${esc(cu[0])}</span>` : cu.length ? `<span class="tag al">${cu.length} CUOC distintos</span>` : `<span class="tag nd">Sin CUOC 4D seguro</span>`;
     }
     if (R.alerta) {
-      if (R.alerta.multi) tags += `<span class="tag ${R.alerta.conA ? 'al' : 'ok'}">${fmtN(R.alerta.conA)} de ${fmtN(R.alerta.total)} ocupaciones con alerta</span>`;
-      else tags += `<span class="tag ${R.alerta.activa ? 'al' : 'ok'}">${R.alerta.activa ? 'Alerta: < 10 puestos' : '≥ 10 puestos en la ocupación'}</span>`;
+      tags += `<span class="tag ${R.alerta.activa ? 'al' : 'ok'}">${R.alerta.activa ? 'Alerta: < 10 puestos' : '≥ 10 puestos ' + (R.alerta.grupo ? 'en el conjunto' : 'en la ocupación')}</span>`;
     }
     let h = `<div class="kpis">` + kpi('Banda P25', a.p25 || 'Sin dato', { tip: 'Banda ofertada en la posición 25 % de las vacantes con salario. Es una banda, no un valor en pesos.' }) +
       kpi('Banda mediana', a.p50 || 'Sin dato', { prin: true }) + kpi('Banda P75', a.p75 || 'Sin dato') + kpi('Rango modal', a.modal || 'Sin dato', { tip: 'Banda salarial más frecuente.' }) + `</div>`;
-    if (R.alerta && !R.alerta.multi && R.alerta.activa) h += `<div class="aviso al"><span class="ic">!</span><div><b>Alerta institucional: menos de 10 puestos.</b> La ocupación «${esc(R.alerta.nombre)}» suma ${fmtN(R.alerta.puestos)} puesto${R.alerta.puestos === 1 ? '' : 's'} de trabajo en 2025–2026 (todos los sectores y categorías). Los resultados se muestran completos, pero con poca base.</div></div>`;
-    if (R.alerta && R.alerta.multi && R.alerta.conA) h += `<div class="aviso al"><span class="ic">!</span><div>${fmtN(R.alerta.conA)} de las ${fmtN(R.alerta.total)} ocupaciones que componen este resultado tienen menos de 10 puestos en total. Consulte el detalle a continuación.</div></div>`;
-    if (R.subN && R.alerta && !R.alerta.multi && !R.alerta.activa && R.subN.puestos < 10) h += `<div class="aviso info"><span class="ic">i</span><div>Con los filtros activos este subconjunto tiene ${fmtN(R.subN.puestos)} puestos. La alerta institucional se evalúa sobre la ocupación completa (≥ 10 puestos), por eso no se activa.</div></div>`;
+    if (R.alerta && R.alerta.activa) h += `<div class="aviso al"><span class="ic">!</span><div><b>Alerta institucional: menos de 10 puestos.</b> ${R.alerta.grupo ? esc(R.alerta.grupo) + ' («' + esc(R.alerta.nombre) + '»)' : 'La ocupación «' + esc(R.alerta.nombre) + '»'} suma ${fmtN(R.alerta.puestos)} puesto${R.alerta.puestos === 1 ? '' : 's'} de trabajo en 2025–2026 (todos los sectores y categorías). Los resultados se muestran completos, pero con poca base.</div></div>`;
+    if (R.subN && R.alerta && !R.alerta.activa && R.subN.puestos < 10) h += `<div class="aviso info"><span class="ic">i</span><div>Con los filtros activos este subconjunto tiene ${fmtN(R.subN.puestos)} puestos. La alerta institucional se evalúa sobre la ocupación o el grupo completo (≥ 10 puestos), por eso no se activa.</div></div>`;
     h += `<div class="bloque"><h4>Bandas ofertadas <span>${fmtN(a.ns)} vacantes con salario</span></h4>${escalera(a)}</div>`;
     h += `<div class="kpis">` + kpi('N vacantes', fmtN(a.n), { s: `2025: ${fmtN(a.n2025)} · 2026: ${fmtN(a.n2026)}` }) + kpi('N puestos', fmtN(a.puestos), { tip: 'Puestos de trabajo que ofrecen las vacantes. Una vacante puede tener varios puestos.' }) +
       kpi('N con salario', fmtN(a.ns)) + kpi('N educación', fmtN(a.ne)) + `</div>`;
@@ -612,6 +605,7 @@
     }
     const rx = $('#refQuitar'); if (rx) rx.onclick = () => { S.refManual = null; renderComparador(); };
     renderInterpretar(RG, RC, ctx);
+    renderTop10(ctx);
     renderDetalle(ctx, RC);
   }
 
@@ -851,57 +845,56 @@
     el.innerHTML = h;
   }
 
-  // ---------- Top 10 salarial ----------
+  // ---------- Top 10 salarial (comparador) ----------
   const EDU_BAJA = /^(Hasta básica|Media|Básica|Ninguno|Preescolar)/i;
-  function renderTop() {
-    const el = $('#v-top'), t = S.m.top || {};
-    const sinHoja = h => `<div class="aviso al"><span class="ic">!</span><div>El archivo cargado no incluye la hoja <b>${h}</b>, por lo que este ranking no está disponible.</div></div>`;
-    let h = introTab('top');
-    // CEyT
-    h += `<div class="seccion" style="margin-top:0"><h2>Top 10 de vacantes con mayor nivel salarial · CEyT</h2>`;
-    if (t.ceyt) {
-      const banda = t.ceyt[0] ? t.ceyt[0]['Salario (banda SMMLV)'] : null;
-      const nBanda = banda ? S.m.v05.filter(x => x.sal === banda).length : 0;
-      const todas = banda && t.ceyt.every(r => r['Salario (banda SMMLV)'] === banda);
-      h += `<p class="muted">Salario ofertado como banda en SMMLV. El límite inferior en pesos es referencial (SMMLV del año de la vacante llevado a junio de 2026).</p>`;
-      if (todas) h += `<div class="aviso nd"><span class="ic">i</span><div><b>Las 10 vacantes están empatadas en la banda «${esc(banda)}».</b> En el archivo hay ${fmtN(nBanda)} vacantes en esa banda; el orden entre ellas no implica una diferencia de salario, porque CEyT no registra el salario exacto.</div></div>`;
+  const obsTop = (otye, edu, que) => { const m = []; if (otye === 'Operativo') m.push('cargo operativo'); if (EDU_BAJA.test(edu || '')) m.push('educación ' + edu.toLowerCase()); return m.length ? 'Revisar: ' + que + ' con ' + m.join(' y ') : 'Sin observaciones'; };
+  // mismo orden que la hoja 09: banda descendente, año descendente, ID ascendente
+  function topCEyT(vs) {
+    return vs.filter(x => SAL.includes(x.sal)).sort((a, b) => SAL.indexOf(b.sal) - SAL.indexOf(a.sal) || (b.anio || 0) - (a.anio || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, 10)
+      .map((x, i) => Object.assign({}, x, { pos: i + 1, ocup: x.titulo, _obs: obsTop(x.otyeF, x.edu, 'banda alta') }));
+  }
+  function renderTop10(ctx) {
+    const el = $('#top10'); if (!el) return;
+    const m = S.m, f = S.f, sel = S.sel;
+    const filtrado = !!(sel || f.otye || f.macro);
+    const ambito = [sel ? '«' + sel.label + '»' : null, f.otye || null, f.macro ? (f.macro === 'Total' ? 'macrosector «Total»' : f.macro) : null].filter(Boolean).join(' · ');
+    let h = `<h2 style="margin-bottom:4px">Top 10 salarial</h2><p class="muted" style="margin-top:0">${filtrado ? 'Ajustado a: <b>' + esc(ambito) + '</b>.' : 'Todas las vacantes y todos los registros, sin filtros. Al buscar un perfil o aplicar filtros, el ranking se ajusta.'}</p>`;
+    h += `<div class="top-g">`;
+    if (S.f.fuente !== 'geih') {
+      const vs = filtrarCE(ctx.base); const top = topCEyT(vs);
+      const banda = top[0] && top[0].sal, nB = banda ? vs.filter(x => x.sal === banda).length : 0;
+      h += `<div class="bloque"><h4>CEyT · vacantes con mayor salario ofertado <span>${fmtN(vs.length)} vacantes en el ámbito</span></h4>`;
+      if (top.length && nB > 10 && top.every(x => x.sal === banda)) h += `<div class="aviso nd"><span class="ic">i</span><div>Las 10 vacantes están empatadas en la banda «${esc(banda)}» (${fmtN(nB)} vacantes en esa banda). CEyT no registra el salario exacto, así que el orden dentro de la banda no indica una diferencia salarial.</div></div>`;
       h += `<div id="topC"></div></div>`;
-    } else h += sinHoja('09_Top10_CEyT') + '</div>';
-    // GEIH
-    h += `<div class="seccion"><h2>Top 10 de registros con mayores ingresos · GEIH</h2>`;
-    if (t.geih) h += `<p class="muted">Ingreso laboral observado en COP de junio de 2026. Cada fila es un registro anónimo persona-mes de la encuesta, no una persona identificable ni el top poblacional: el factor de expansión indica cuántas personas-mes representa.</p><div id="topG"></div></div>`;
-    else h += sinHoja('08_Top10_GEIH') + '</div>';
+    }
+    if (S.f.fuente !== 'ceyt') {
+      const g = (m.top && m.top.geih) || null;
+      h += `<div class="bloque"><h4>GEIH · registros con mayores ingresos <span>registros anónimos persona-mes</span></h4>`;
+      if (!g) h += `<p class="muted">El archivo cargado no incluye la hoja 08_Top10_GEIH.</p>`;
+      else {
+        let rows = g, nota;
+        if (filtrado) {
+          rows = (sel && !ctx.cuoc) ? [] : g.filter(r => (!ctx.cuoc || BM.cuoc(r['CUOC 4D']) === ctx.cuoc) && (!f.otye || r['OTyE correlativa'] === f.otye) && (!f.macro || r['Macrosector GEIH real'] === f.macro));
+          nota = `El Excel solo incluye los 10 mayores registros del total de la GEIH (hoja 08); no trae registros individuales para recalcular el ranking por filtro. Se muestran los de ese top que cumplen la selección (${fmtN(rows.length)} de 10).`;
+        }
+        if (nota) h += `<div class="aviso nd"><span class="ic">i</span><div>${esc(nota)}</div></div>`;
+        h += rows.length ? `<div id="topG"></div>` : `<p class="muted">${sel && !ctx.cuoc ? 'Esta selección no tiene un grupo CUOC 4D seguro, por lo que no se puede ubicar en la GEIH.' : 'Ninguno de los 10 mayores registros de la GEIH corresponde a esta selección.'}</p>`;
+        S._topG = rows;
+      }
+      h += `</div>`;
+    }
+    h += `</div>`;
     el.innerHTML = h;
-    if (t.ceyt) {
-      const rows = t.ceyt.map(r => {
-        const motivos = [];
-        if (r['OTyE final algoritmo'] === 'Operativo') motivos.push('cargo operativo');
-        if (EDU_BAJA.test(r['Educacion requerida'] || '')) motivos.push('educación ' + r['Educacion requerida'].toLowerCase());
-        return Object.assign({}, r, { _obs: motivos.length ? 'Revisar: banda alta con ' + motivos.join(' y ') : 'Sin observaciones' });
-      });
-      new Tabla($('#topC'), { csv: 'top10_ceyt', ps: 10, rows, cols: [
-        { k: 'Posicion', l: 'Posición', n: true }, { k: 'ID vacante', l: 'ID vacante' }, { k: 'Nombre de la vacante', l: 'Ocupación (título publicado)', w: true },
-        { k: 'Denominacion CUOC', l: 'Denominación CUOC', w: true }, { k: 'CUOC 4D DANE seguro', l: 'CUOC seguro', f: x => x || 'Sin CUOC seguro' },
-        { k: 'Salario (banda SMMLV)', l: 'Salario (banda)' }, { k: 'Limite inferior REFERENCIAL COP jun2026', l: 'Límite inferior ref.', m: true, f: x => fCOP(num(x)) },
-        { k: 'Educacion requerida', l: 'Educación requerida' }, { k: 'Macrosector', l: 'Sector' }, { k: 'Empresa', l: 'Empresa', w: true },
-        { k: 'OTyE final algoritmo', l: 'OTyE modelo multivariado' }, { k: 'Puestos de trabajo', l: 'Puestos', n: true },
-        { k: '_obs', l: 'Observación de calidad', alerta: true, alertaFn: x => /^Revisar/.test(x) }] });
-    }
-    if (t.geih) {
-      const rows = t.geih.map(r => {
-        const motivos = [];
-        if (r['OTyE correlativa'] === 'Operativo') motivos.push('cargo operativo');
-        if (EDU_BAJA.test(r['Nivel educativo GEIH (P3042)'] || '')) motivos.push('educación ' + r['Nivel educativo GEIH (P3042)'].toLowerCase());
-        const fex = num(r['Factor expansion registro']);
-        return Object.assign({}, r, { _fex: fex === null ? null : Math.round(fex), _obs: motivos.length ? 'Revisar: ingreso alto con ' + motivos.join(' y ') : 'Sin observaciones' });
-      });
-      new Tabla($('#topG'), { csv: 'top10_geih', ps: 10, rows, cols: [
-        { k: 'Posicion', l: 'Posición', n: true }, { k: 'CUOC 4D', l: 'CUOC 4D' }, { k: 'Grupo ocupacional', l: 'Ocupación (grupo CUOC)', w: true },
-        { k: 'Salario observado COP jun2026', l: 'Salario COP jun. 2026', m: true, f: x => fCOP(num(x)) }, { k: 'Salario nominal COP', l: 'Salario nominal', m: true, f: x => fCOP(num(x)) },
-        { k: 'Nivel educativo GEIH (P3042)', l: 'Educación (P3042)' }, { k: 'Macrosector GEIH real', l: 'Sector' }, { k: 'OTyE correlativa', l: 'OTyE correlativa' },
-        { k: 'Año', l: 'Año', f: x => v(x) }, { k: 'Mes', l: 'Mes', n: true }, { k: '_fex', l: 'Factor de expansión', n: true },
-        { k: '_obs', l: 'Observación de calidad', alerta: true, alertaFn: x => /^Revisar/.test(x) }] });
-    }
+    if ($('#topC')) new Tabla($('#topC'), { csv: 'top10_ceyt', ps: 10, rows: topCEyT(filtrarCE(ctx.base)), buscar: ['id', 'ocup', 'den', 'empresa'], cols: [
+      { k: 'pos', l: 'Pos.', n: true }, { k: 'id', l: 'ID vacante' }, { k: 'ocup', l: 'Ocupación (título publicado)', w: true }, { k: 'den', l: 'Denominación CUOC', w: true },
+      { k: 'sal', l: 'Salario (banda)', sortKey: r => SAL.indexOf(r.sal) }, { k: 'limInf', l: 'Límite inferior ref.', m: true, f: x => fCOP(x) }, { k: 'edu', l: 'Educación', f: x => x || 'Sin dato' },
+      { k: 'macro', l: 'Sector' }, { k: 'empresa', l: 'Empresa', w: true }, { k: 'otyeF', l: 'OTyE modelo multivariado' }, { k: 'anio', l: 'Año', f: x => v(x) },
+      { k: '_obs', l: 'Observación de calidad', alerta: true, alertaFn: x => /^Revisar/.test(x) }] });
+    if ($('#topG')) new Tabla($('#topG'), { csv: 'top10_geih', ps: 10, rows: S._topG.map(r => Object.assign({}, r, { _fex: num(r['Factor expansion registro']) === null ? null : Math.round(num(r['Factor expansion registro'])), _obs: obsTop(r['OTyE correlativa'], r['Nivel educativo GEIH (P3042)'], 'ingreso alto') })), cols: [
+      { k: 'Posicion', l: 'Pos.', n: true }, { k: 'CUOC 4D', l: 'CUOC 4D' }, { k: 'Grupo ocupacional', l: 'Ocupación (grupo CUOC)', w: true },
+      { k: 'Salario observado COP jun2026', l: 'Salario COP jun. 2026', m: true, f: x => fCOP(num(x)) }, { k: 'Nivel educativo GEIH (P3042)', l: 'Educación' },
+      { k: 'Macrosector GEIH real', l: 'Sector' }, { k: 'OTyE correlativa', l: 'OTyE correlativa' }, { k: 'Año', l: 'Año', f: x => v(x) }, { k: 'Mes', l: 'Mes', n: true },
+      { k: '_fex', l: 'Factor de expansión', n: true }, { k: '_obs', l: 'Observación de calidad', alerta: true, alertaFn: x => /^Revisar/.test(x) }] });
   }
 
   // ---------- Calidad y metodología ----------
@@ -924,7 +917,7 @@
       <div class="hallazgo"><span class="sev in">Nota</span><b>«Equivalencia 1 SMMLV» varía por fila.</b><span class="muted">Es el SMMLV de 2025 o 2026 llevado a pesos de junio de 2026 con IPC según el mes de la vacante, y en hojas 04/07 es su promedio. Es una referencia para leer las bandas, no un salario.</span></div>
       <div class="hallazgo"><span class="sev in">Nota</span><b>Resumen OTyE de GEIH sin grupos mixtos.</b><span class="muted">${fmtN(c.gMixtos)} grupos CUOC son mixtos o sin clasificación única: no entran en la hoja 02 (como indica su nota) pero sí en las hojas 01 y 03. El tablero no los reclasifica.</span></div>
     </div></div>` : ''}
-    <div class="seccion" id="qa"><h2>Panel QA del archivo cargado</h2><p class="muted">Se ejecuta cada vez que se carga un libro. Si un total no coincide aparece como aviso y no se corrige en silencio.</p>
+    <div class="seccion" id="qa"><h2>Panel QA del archivo cargado</h2><p class="muted">Se ejecuta cada vez que se carga un libro. Valida la consistencia interna entre hojas, no totales fijos de una versión, de modo que una actualización del Excel no genera avisos por sí sola. Solo aparece un aviso cuando hay una inconsistencia real, y no se corrige en silencio.</p>
       <div class="tbl-card"><div class="tbl-scroll"><table class="dt"><thead><tr><th>Estado</th><th>Prueba</th><th class="r">Esperado</th><th class="r">Obtenido</th><th>Detalle</th></tr></thead><tbody>${qa.map(fila).join('')}</tbody></table></div></div></div>
     ${c ? `<div class="seccion"><h2>Cobertura</h2><div class="dos">
       <table class="mini" style="background:var(--superficie)"><tbody>

@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Benchmark GEIH × CEyT</title>
 <meta name="robots" content="noindex, nofollow">
@@ -312,6 +313,7 @@ dialog h2 { margin-bottom: 10px; }
   .filtros { grid-template-columns: minmax(0, 1fr); }
   .fuentes2 { grid-template-columns: minmax(0, 1fr); }
 }
+.top-g { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); } .top10 { min-width: 0; } .top10 .tbl-scroll { max-height: none; } .top10 .bloque h4 { margin-top: 0; }
 </style>
 
 <div class="franja"><div class="wrap"><span><b>Colsubsidio</b> | Observatorio de Productividad</span><span>Uso interno</span></div></div>
@@ -406,7 +408,6 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
     <button class="tab" role="tab" data-tab="geih" aria-selected="false">Explorar GEIH</button>
     <button class="tab" role="tab" data-tab="ceyt" aria-selected="false">Explorar CEyT</button>
     <button class="tab" role="tab" data-tab="calidad" aria-selected="false">Calidad y metodología</button>
-    <button class="tab" role="tab" data-tab="top" aria-selected="false">Top 10 salarial</button>
   </div>
 </nav>
 
@@ -449,13 +450,13 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
     </div>
     <div class="comparar" id="comparar"></div>
     <div class="interpretar" id="interpretar"></div>
+    <div class="seccion top10" id="top10"></div>
     <div class="detalle" id="detalle"></div>
   </section>
 
   <section class="vista" id="v-geih" hidden></section>
   <section class="vista" id="v-ceyt" hidden></section>
   <section class="vista" id="v-calidad" hidden></section>
-  <section class="vista" id="v-top" hidden></section>
 </main>
 
 <footer class="pie"><div class="wrap"><span>Fuentes: GEIH (DANE) 2025 y sep. 2026 · CEyT vacantes 2025–oct. 2026 · COP de junio 2026</span><span>Uso interno | Observatorio de Productividad</span></div></footer>
@@ -478,7 +479,7 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
 
 <script>(function () {
   document.body.classList.add('bloqueado');
-  var archivo = fetch('benchmark.enc', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+  var archivo = fetch('benchmark.enc?v=mxj4qxmr', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
   var abrir;
   window.BM_PUERTA = new Promise(function (res) { abrir = res; });
   async function descifrar(clave) {
@@ -512,8 +513,8 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
   if (g) intentar(g, true);
 })();
 </script>
-<script src="core.js"></script>
-<script src="app.js"></script>
+<script src="core.js?v=mxj4qxmr"></script>
+<script src="app.js?v=mxj4qxmr"></script>
 
 </body>
 </html>

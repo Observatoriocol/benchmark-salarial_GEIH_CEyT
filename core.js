@@ -8,7 +8,7 @@
     '05_CEyT_Vacantes', '06_CEyT_OTyE', '07_CEyT_Ocupacion_Total'];
   const HOJAS_OPC = ['08_Top10_GEIH', '09_Top10_CEyT'];
 
-  // Totales de la versión con denominaciones normalizadas y variables depuradas (diciembre 2026)
+  // Totales de referencia de la versión depurada (dic. 2026); el QA ya no compara contra ellos, valida consistencia interna
   const ESPERADO = { h01: 413, h03: 777, h04: 7405, h05: 45508, h07: 4141, v2025: 26976, v2026: 18532,
     puestos: 539979, alerta07: 2563, sinCuoc: 3451 };
 
@@ -240,22 +240,25 @@
     const v05ByKey = idx(v05, v => v.key07), v05ByCuoc = idx(v05, v => v.cuoc), v05ByTit = idx(v05, v => v.tituloN);
     const c04ByKey = idx(c04, r => r._key), c07ByKey = new Map(c07.map(r => [r._key, r])), c07ByCuoc = idx(c07, r => r._cuoc);
 
-    // ---------- QA de totales ----------
-    const chk = (prueba, esp, obt, det) => add(esp === obt ? 'ok' : 'aviso', prueba, fmtN(esp), fmtN(obt), esp === obt ? (det || '') : 'Diferencia de ' + fmtN(obt - esp) + '. ' + (det || ''));
-    chk('Hoja 01: grupos CUOC 4D', ESPERADO.h01, g01.length);
-    chk('Hoja 03: CUOC × macrosector', ESPERADO.h03, g03.length);
-    chk('Hoja 04: agrupaciones', ESPERADO.h04, c04.length);
-    const ids = new Set(v05.map(v => v.id));
-    chk('Hoja 05: vacantes (IDs únicos)', ESPERADO.h05, ids.size, v05.length !== ids.size ? (v05.length - ids.size) + ' IDs repetidos' : 'Sin IDs repetidos');
-    chk('Hoja 07: ocupaciones', ESPERADO.h07, c07.length);
-    chk('Hoja 05: vacantes 2025', ESPERADO.v2025, v05.filter(v => v.anio === 2025).length);
-    chk('Hoja 05: vacantes 2026', ESPERADO.v2026, v05.filter(v => v.anio === 2026).length);
+    // ---------- QA: consistencia interna del libro (no depende de totales fijos de una versión) ----------
     const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
-    chk('Puestos hoja 05 (por vacante)', ESPERADO.puestos, sum(v05, v => v.puestos));
-    chk('Puestos hoja 07 (total ocupación)', ESPERADO.puestos, sum(c07, r => num(r['N puestos de trabajo total'])));
-    chk('Puestos hoja 04 (grupo OTyE-macrosector)', ESPERADO.puestos, sum(c04, r => num(r['N puestos de trabajo (grupo OTyE-macrosector)'])), 'No se suma el campo repetido «misma denominación».');
-    chk('Hoja 07: ocupaciones con alerta <10 puestos', ESPERADO.alerta07, c07.filter(r => isAlerta(r['Alerta <10 puestos ocupacion'])).length);
-    chk('Hoja 05: vacantes sin CUOC 4D seguro', ESPERADO.sinCuoc, v05.filter(v => !v.cuoc).length, 'Se conservan en los totales CEyT.');
+    const igual = (prueba, a, b, det) => add(a === b ? 'ok' : 'aviso', prueba, fmtN(a), fmtN(b), a === b ? (det || '') : 'Diferencia de ' + fmtN(b - a) + '. ' + (det || ''));
+    const info = (prueba, val, det) => add('ok', prueba, 'informativo', fmtN(val), det || '');
+    info('Hoja 01: grupos CUOC 4D', g01.length);
+    const cuoc03 = [...new Set(g03.map(r => r._cuoc))].filter(c => !g01By.has(c)).length;
+    igual('Hoja 03: todos sus CUOC existen en la hoja 01', 0, cuoc03, fmtN(g03.length) + ' combinaciones CUOC × macrosector.');
+    const ids = new Set(v05.map(v => v.id));
+    igual('Hoja 05: IDs de vacante únicos', v05.length, ids.size, fmtN(v05.length) + ' vacantes.');
+    igual('Hoja 05: vacantes 2025 + 2026 = total', v05.length, v05.filter(v => v.anio === 2025 || v.anio === 2026).length,
+      '2025: ' + fmtN(v05.filter(v => v.anio === 2025).length) + ' · 2026: ' + fmtN(v05.filter(v => v.anio === 2026).length) + '.');
+    const g04 = new Set(v05.map(v => (v.denN ? 'DEN:' + v.denN : 'SINDEN') + '|' + v.otyeF + '|' + v.macro));
+    igual('Hoja 04: una fila por denominación × OTyE × macrosector de la hoja 05', g04.size, c04.length);
+    igual('Hoja 07: una fila por ocupación de la hoja 05', new Set(v05.map(v => v.key07)).size, c07.length);
+    const p05 = sum(v05, v => v.puestos);
+    igual('Puestos: hoja 07 = hoja 05', p05, sum(c07, r => num(r['N puestos de trabajo total'])), fmtN(p05) + ' puestos en la hoja 05.');
+    igual('Puestos: hoja 04 = hoja 05', p05, sum(c04, r => num(r['N puestos de trabajo (grupo OTyE-macrosector)'])), 'No se suma el campo repetido «misma denominación».');
+    info('Hoja 07: ocupaciones con alerta < 10 puestos', c07.filter(r => isAlerta(r['Alerta <10 puestos ocupacion'])).length);
+    info('Hoja 05: vacantes sin CUOC 4D seguro', v05.filter(v => !v.cuoc).length, 'Se conservan en los totales CEyT.');
     const sinP = v05.filter(v => v.puestos === null).length;
     add(sinP ? 'aviso' : 'ok', 'Hoja 05: vacantes sin dato de puestos', '0', fmtN(sinP));
 
@@ -326,7 +329,6 @@
 
     // variables depuradas
     if (v05.length && v05[0].salFuente !== undefined) {
-      const dif = v05.filter(v => (v.sal || null) !== (SAL.includes(v.salFuente) ? v.salFuente : null)).length;
       add('ok', 'CEyT: salario y educación desde variables depuradas', 'columnas «depurada fuente»', 'en uso',
         fmtN(v05.filter(v => !v.sal).length) + ' vacantes sin banda válida («A convenir» o vacías) y ' + fmtN(v05.filter(v => !v.edu).length) + ' sin nivel educativo válido.');
     } else add('aviso', 'CEyT: salario y educación desde variables depuradas', 'columnas «depurada fuente»', 'no encontradas', 'Se usan las columnas «Proxy final».');
@@ -336,7 +338,7 @@
     for (const [k, h] of [['geih', '08_Top10_GEIH'], ['ceyt', '09_Top10_CEyT']]) {
       if (!libro[h]) { top[k] = null; continue; }
       const t = tabla(libro[h]); top[k] = t.rows.filter(r => num(r['Posicion']) !== null);
-      add(top[k].length === 10 ? 'ok' : 'aviso', 'Hoja ' + h.slice(0, 2) + ': Top 10', '10 registros', fmtN(top[k].length));
+      add(top[k].length ? 'ok' : 'aviso', 'Hoja ' + h.slice(0, 2) + ': Top 10', 'con registros', fmtN(top[k].length));
     }
 
     // ---------- índice de búsqueda ----------
