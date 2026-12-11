@@ -117,7 +117,7 @@
     const orden = x => { const i = MACRO_C.indexOf(x); return i < 0 ? 10 : i; };
     ms.sort((a, b) => orden(a) - orden(b) || a.localeCompare(b, 'es'));
     $('#fMacro').innerHTML = `<option value="">Todos los macrosectores</option>` + ms.map(x => `<option>${esc(x)}</option>`).join('') +
-      (c.macros05.includes('Total') ? `<option value="Total">Total (etiqueta de origen CEyT)</option>` : '');
+      (c.macros05.includes('Total') ? `<option value="Total">Total (sin sector asignado, CEyT)</option>` : '');
     const cuenta = new Map(); m.v05.forEach(x => { if (x.empresa) cuenta.set(x.empresa, (cuenta.get(x.empresa) || 0) + 1); });
     m.empresas = new Set(cuenta.keys());
     $('#lEmp').innerHTML = [...cuenta].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([e, n]) => `<option value="${esc(e)}">${fmtN(n)} vacantes</option>`).join('');
@@ -240,7 +240,7 @@
     const c = [];
     if (S.sel) c.push(['sel', tipoLbl[S.sel.kind] + ': ' + S.sel.label]);
     if (S.f.otye) c.push(['otye', 'OTyE: ' + S.f.otye]);
-    if (S.f.macro) c.push(['macro', 'Macrosector: ' + (S.f.macro === 'Total' ? 'Total (etiqueta de origen)' : S.f.macro)]);
+    if (S.f.macro) c.push(['macro', 'Macrosector: ' + (S.f.macro === 'Total' ? 'Total (sin sector asignado)' : S.f.macro)]);
     if (S.f.emp) c.push(['emp', 'Empresa (solo CEyT): ' + S.f.emp]);
     if (S.f.fuente !== 'ambas') c.push(['fuente', S.f.fuente === 'geih' ? 'Solo GEIH' : 'Solo CEyT']);
     if (S.f.cal !== 'todas') c.push(['cal', 'Calidad: ' + $('#fCal').selectedOptions[0].text]);
@@ -339,7 +339,7 @@
     let ctx = ctx0;
     const m = S.m, f = S.f;
     if (!S.sel) {
-      if (f.macro === 'Total') return { estado: 'noaplica', msg: '«Total» es una etiqueta de origen que solo existe en CEyT. GEIH no tiene ese macrosector.' };
+      if (f.macro === 'Total') return { estado: 'noaplica', msg: '«Total» agrupa las vacantes CEyT que no están clasificadas en Comercio, Servicios o Industria; no existe en la GEIH.' };
       if (!f.otye) return { estado: 'panorama' };
       if (f.macro && !MACRO_C.includes(f.macro)) return { estado: 'noaplica', msg: 'La hoja 02 resume el tipo de cargo solo para Comercio, Servicios e Industria. Para ' + f.macro + ' consulta un grupo CUOC.' };
       const r = f.macro ? m.b02.sector.find(x => x['Cargo'] === f.otye && x['Macrosector'] === f.macro) : m.b02.resumen.find(x => x['Cargo'] === f.otye);
@@ -360,7 +360,7 @@
       if (/Mixto/i.test(est)) return Object.assign(base, { estado: 'nocomp', msg: `No comparable bajo el filtro seleccionado: el grupo ${ctx.cuoc} tiene clasificación OTyE ${ot ? '«' + ot + '» ' : ''}(${est}). No se fuerza a ${f.otye}.` });
       if (ot !== f.otye) return Object.assign(base, { estado: 'nocomp', msg: `No comparable bajo el filtro seleccionado: en GEIH el grupo ${ctx.cuoc} es ${ot}, no ${f.otye}. La clasificación GEIH viene de la correlativa CUOC 4D.` });
     }
-    if (f.macro === 'Total') return Object.assign(base, { estado: 'noaplica', msg: '«Total» es una etiqueta de origen CEyT; GEIH no tiene ese macrosector. Seleccione «Todos los macrosectores» para ver el total del CUOC.' });
+    if (f.macro === 'Total') return Object.assign(base, { estado: 'noaplica', msg: '«Total» agrupa las vacantes CEyT sin sector asignado; no existe en la GEIH. Seleccione «Todos los macrosectores» para ver el total del CUOC.' });
     if (f.macro) {
       const r = (m.g03By.get(ctx.cuoc) || []).find(x => x['Macrosector GEIH real'] === f.macro);
       if (!r) return Object.assign(base, { estado: 'sinobs', msg: `GEIH no tiene ocupados formales del grupo ${ctx.cuoc} en ${f.macro}.` });
@@ -527,7 +527,7 @@
     h += `<div class="bloque"><h4>Clasificación OTyE <span>número de vacantes según cada método de clasificación</span></h4><table class="mini"><thead><tr><th>Categoría</th><th class="r">Modelo multivariado ${tip('Clasificación asignada por el modelo multivariado. Es la que aplica el filtro de tipo de cargo en CEyT.')}</th><th class="r">Correlativa ocupacional</th></tr></thead><tbody>` +
       filasOT.filter(k => otF[k] || otC[k]).map(k => `<tr><td>${esc(k)}</td><td class="r">${fmtN(otF[k] || 0)}</td><td class="r">${fmtN(otC[k] || 0)}</td></tr>`).join('') + `</tbody></table></div>`;
     const macros = Object.entries(c.macro).sort((x, y) => y[1] - x[1]);
-    h += `<div class="small muted">Macrosector de las vacantes: ${macros.map(([k, x]) => `${esc(k)} ${fmtN(x)}`).join(' · ')}${c.macro['Total'] ? ' («Total» es etiqueta literal de origen)' : ''}.</div>`;
+    h += `<div class="small muted">Macrosector de las vacantes: ${macros.map(([k, x]) => `${esc(k)} ${fmtN(x)}`).join(' · ')}${c.macro['Total'] ? ' («Total»: vacantes sin sector asignado)' : ''}.</div>`;
     if (a.eq) h += `<div class="small muted">Equivalencia de referencia: 1 SMMLV ≈ ${fCOP(a.eq)} (COP jun. 2026, promedio de las vacantes con salario).${a.limInf ? ` La banda modal equivale a ${fCOP(a.limInf)} – ${fCOP(a.limSup)}.` : ''} Son referencias, no salarios ofrecidos exactos.</div>`;
     return `<div class="panel ceyt">${head(R.titulo, tags, R.nivelTxt)}<div class="panel-b">${h}</div>${pie}</div>`;
   }
@@ -816,7 +816,7 @@
     const ms = m.cov.macros05;
     $('#cxF').innerHTML = `<div class="filtros" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 10px">` +
       (X.sub !== '07' ? `<div class="fld"><label for="cxO">OTyE según modelo multivariado</label><select id="cxO"><option value="">Todas</option>${TIPOS.map(t => `<option ${t === X.f.otye ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="fld"><label for="cxM">Macrosector</label><select id="cxM"><option value="">Todos los macrosectores</option>${ms.map(t => `<option value="${esc(t)}" ${t === X.f.macro ? 'selected' : ''}>${t === 'Total' ? 'Total (etiqueta de origen)' : esc(t)}</option>`).join('')}</select></div>` : '') +
+        <div class="fld"><label for="cxM">Macrosector</label><select id="cxM"><option value="">Todos los macrosectores</option>${ms.map(t => `<option value="${esc(t)}" ${t === X.f.macro ? 'selected' : ''}>${t === 'Total' ? 'Total (sin sector asignado)' : esc(t)}</option>`).join('')}</select></div>` : '') +
       `<div class="fld"><label for="cxC">Calidad</label><select id="cxC"><option value="">Todas</option><option value="sin" ${X.f.cal === 'sin' ? 'selected' : ''}>Sin alertas</option><option value="con" ${X.f.cal === 'con' ? 'selected' : ''}>Con alerta &lt; 10 puestos</option><option value="sinhom" ${X.f.cal === 'sinhom' ? 'selected' : ''}>Sin homologación CUOC</option></select></div></div>` +
       (X.key ? `<div class="chips" style="margin:0 0 10px"><span class="chip">Ocupación: ${esc(X.keyLbl)}<button type="button" id="cxK" aria-label="Quitar">×</button></span></div>` : '');
     const o = $('#cxO'), mm = $('#cxM');
@@ -868,7 +868,7 @@
   function renderTop10(ctx) {
     const el = $('#top10'); if (!el) return;
     const m = S.m, f = S.f, sel = S.sel, fu = f.fuente;
-    let h = `<h2 style="margin-bottom:4px">Top 10 salarial</h2><p class="muted" style="margin-top:0">Personas con los ingresos más altos (GEIH) y vacantes con el salario ofertado más alto (CEyT) para la consulta actual. Se incluyen los empates en el décimo lugar.</p>`;
+    let h = `<h2 style="margin-bottom:4px">Top 10 salarial</h2><p class="muted" style="margin-top:0">Personas con los ingresos más altos (GEIH) y vacantes con el salario ofertado más alto (CEyT) para la consulta actual. Se incluyen los empates en el décimo lugar. En CEyT, el sector «Total» corresponde a vacantes sin sector asignado (no clasificadas en Comercio, Servicios o Industria).</p>`;
     h += `<div class="top-g ${fu === 'ambas' ? 'dos' : ''}">`;
     let topC = null, topG = null;
     if (fu !== 'ceyt') {
@@ -947,7 +947,7 @@
       <li><b>CEyT:</b> vacantes clasificadas de 2025 completo y enero–octubre de 2026. El salario es una banda SMMLV ofertada. Salario y educación provienen de las variables depuradas de la hoja 05 («Salario depurado fuente» y «Educación depurada fuente»); «A convenir» y los valores vacíos se tratan como sin dato. Vacantes y puestos se cuentan por separado; las distribuciones se calculan por vacante.</li>
       <li><b>Unión:</b> solo por CUOC 4D DANE seguro (texto, con ceros iniciales). Sin uniones por nombre ni similitud. Las vacantes sin CUOC seguro se analizan en CEyT y en GEIH muestran «Sin homologación CUOC segura».</li>
       <li><b>OTyE:</b> en GEIH, correlativa del CUOC 4D (univoco o mixto). En CEyT se registran dos clasificaciones: la correlativa ocupacional y la del modelo multivariado; el filtro aplica esta última.</li>
-      <li><b>Macrosector:</b> «Todos los macrosectores» no filtra. «Total (etiqueta de origen)» filtra las vacantes cuyo valor literal es «Total»; no es la suma de todas.</li>
+      <li><b>Macrosector:</b> «Todos los macrosectores» no filtra. «Total» agrupa las vacantes CEyT que no están clasificadas en Comercio, Servicios o Industria; no es la suma de todas.</li>
       <li><b>Qué hoja responde cada consulta:</b> ocupación CEyT sin filtros → 07; denominación con tipo de cargo y sector → 04; otras combinaciones → recálculo desde 05; GEIH total CUOC → 01; CUOC × sector → 03; tipo de cargo → 02. Nunca se promedian medianas ni porcentajes.</li>
       <li><b>Período:</b> no hay filtro por año porque GEIH no tiene microdatos en este libro. Los conteos de vacantes por año sí se muestran.</li>
     </ul></div></div>

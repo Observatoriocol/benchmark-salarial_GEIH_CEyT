@@ -482,7 +482,7 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
 
 <script>(function () {
   document.body.classList.add('bloqueado');
-  var archivo = fetch('benchmark.enc?v=mxj5mf8q', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+  var archivo = fetch('benchmark.enc?v=mxj5sbm8', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
   var abrir;
   window.BM_PUERTA = new Promise(function (res) { abrir = res; });
   async function descifrar(clave) {
@@ -516,8 +516,8 @@ body.bloqueado>*:not(#puerta){visibility:hidden}
   if (g) intentar(g, true);
 })();
 </script>
-<script src="core.js?v=mxj5mf8q"></script>
-<script src="app.js?v=mxj5mf8q"></script>
+<script src="core.js?v=mxj5sbm8"></script>
+<script src="app.js?v=mxj5sbm8"></script>
 
 </body>
 </html>
