@@ -528,7 +528,6 @@
       filasOT.filter(k => otF[k] || otC[k]).map(k => `<tr><td>${esc(k)}</td><td class="r">${fmtN(otF[k] || 0)}</td><td class="r">${fmtN(otC[k] || 0)}</td></tr>`).join('') + `</tbody></table></div>`;
     const macros = Object.entries(c.macro).sort((x, y) => y[1] - x[1]);
     h += `<div class="small muted">Macrosector de las vacantes: ${macros.map(([k, x]) => `${esc(k)} ${fmtN(x)}`).join(' · ')}${c.macro['Total'] ? ' («Total»: vacantes sin sector asignado)' : ''}.</div>`;
-    if (a.eq) h += `<div class="small muted">Equivalencia de referencia: 1 SMMLV ≈ ${fCOP(a.eq)} (COP jun. 2026, promedio de las vacantes con salario).${a.limInf ? ` La banda modal equivale a ${fCOP(a.limInf)} – ${fCOP(a.limSup)}.` : ''} Son referencias, no salarios ofrecidos exactos.</div>`;
     return `<div class="panel ceyt">${head(R.titulo, tags, R.nivelTxt)}<div class="panel-b">${h}</div>${pie}</div>`;
   }
 
